@@ -1,0 +1,274 @@
+%% Coffee Hub — Entity Relationship Diagram
+%% Corrected to match prisma/schema.prisma (SQLite in development, PostgreSQL-ready).
+%% Render: POST to https://kroki.io/mermaid/svg or use any Mermaid renderer.
+erDiagram
+  USER ||--o| CART : "owns"
+  USER ||--o{ PASSWORD_RESET_TOKEN : "requests"
+  USER ||--o{ ORDER : "places"
+  USER ||--o{ COFFEE_PROFILE : "saves"
+  USER ||--o{ REVIEW : "writes"
+  USER ||--o{ NOTIFICATION : "receives"
+  USER ||--o{ REPORT : "generates"
+
+  CART ||--o{ CART_ITEM : "contains"
+  PRODUCT ||--o{ CART_ITEM : "added as"
+
+  ORDER ||--|{ ORDER_ITEM : "contains"
+  PRODUCT ||--o{ ORDER_ITEM : "snapshotted as"
+  ORDER ||--|| PAYMENT : "settled by"
+  ORDER ||--o{ ORDER_EVENT : "audits"
+  ORDER o|--o{ NOTIFICATION : "references"
+  ORDER o|--o{ REVIEW : "verifies"
+
+  ORIGIN ||--o{ PRODUCT : "sources"
+  PRODUCT ||--o{ REVIEW : "receives"
+  PRODUCT ||--o{ COFFEE_PROFILE : "used in"
+  PRODUCT o|--o{ WIZARD_RULE : "recommends"
+
+  FLAVOR_CATEGORY ||--o{ FLAVOR_NOTE : "groups"
+  ORIGIN ||--o{ ORIGIN_FLAVOR_NOTE : "tagged"
+  FLAVOR_NOTE ||--o{ ORIGIN_FLAVOR_NOTE : "tags"
+  PRODUCT ||--o{ PRODUCT_FLAVOR_NOTE : "tagged"
+  FLAVOR_NOTE ||--o{ PRODUCT_FLAVOR_NOTE : "tags"
+
+  BREW_METHOD ||--o{ WIZARD_RULE : "answer 1"
+  ORIGIN ||--o{ WIZARD_RULE : "recommended origin"
+  BREW_METHOD ||--o{ COFFEE_PROFILE : "brewed with"
+
+  USER {
+    int id PK
+    string name
+    string email UK
+    string passwordHash
+    string phone
+    string address
+    string role "CUSTOMER | ADMIN"
+    string status "ACTIVE | SUSPENDED"
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  PASSWORD_RESET_TOKEN {
+    string id PK
+    string tokenHash UK
+    int userId FK
+    datetime expiresAt
+    datetime usedAt
+    datetime createdAt
+  }
+
+  ORIGIN {
+    int id PK
+    string slug UK
+    string country
+    string region
+    string summary
+    string description
+    string heritage
+    string funFact
+    int acidity
+    int body
+    string accent
+    int sortOrder
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  FLAVOR_CATEGORY {
+    int id PK
+    string slug UK
+    string name
+    string description
+    string color
+    int sortOrder
+  }
+
+  FLAVOR_NOTE {
+    int id PK
+    string slug UK
+    string name
+    string description
+    int sortOrder
+    int categoryId FK
+  }
+
+  ORIGIN_FLAVOR_NOTE {
+    int originId PK, FK
+    int flavorNoteId PK, FK
+  }
+
+  PRODUCT_FLAVOR_NOTE {
+    int productId PK, FK
+    int flavorNoteId PK, FK
+  }
+
+  PRODUCT {
+    int id PK
+    string slug UK
+    string name
+    int originId FK
+    string beanType "ARABICA | ROBUSTA | BLEND"
+    string roastLevel "LIGHT | MEDIUM | DARK"
+    string description
+    int pricePer250gCents
+    boolean isAvailable
+    boolean isFeatured
+    boolean allowRoastCustomization
+    string imageUrl
+    int sortOrder
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  BREW_METHOD {
+    int id PK
+    string slug UK
+    string name
+    string description
+    int waterTempC
+    string ratio
+    string extractionTime
+    int sortOrder
+  }
+
+  WIZARD_RULE {
+    int id PK
+    int brewMethodId FK
+    string drinkStyle "BLACK | WITH_MILK"
+    string flavorPref "FRUITY_ACIDIC | CLASSIC"
+    int originId FK
+    int productId FK
+    string roastLevel "LIGHT | MEDIUM | DARK"
+    string grindSize "WHOLE_BEAN | EXTRA_FINE | FINE | MEDIUM | COARSE"
+    string rationale
+    int priority
+  }
+
+  CONTENT_BLOCK {
+    int id PK
+    string key UK
+    string group "learn | hub | about"
+    string title
+    string body
+    int sortOrder
+    datetime updatedAt
+  }
+
+  CART {
+    int id PK
+    string token UK
+    int userId FK, UK
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  CART_ITEM {
+    int id PK
+    int cartId FK
+    int productId FK
+    int quantity
+    string grindSize
+    string roastLevel
+    int weightGrams
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  ORDER {
+    int id PK
+    string orderNumber UK
+    int userId FK
+    string status "PENDING | CONFIRMED | PREPARING | SHIPPED | DELIVERED | CANCELLED | PAYMENT_FAILED"
+    int subtotalCents
+    int shippingCents
+    int totalCents
+    string deliveryAddress
+    string notes
+    datetime placedAt
+    datetime updatedAt
+    datetime cancelledAt
+  }
+
+  ORDER_ITEM {
+    int id PK
+    int orderId FK
+    int productId FK
+    string productName
+    string originCountry
+    int unitPriceCents
+    int quantity
+    string grindSize
+    string roastLevel
+    int weightGrams
+    int lineTotalCents
+  }
+
+  PAYMENT {
+    int id PK
+    int orderId FK, UK
+    int amountCents
+    string currency
+    string method
+    string provider
+    string status "PENDING | PAID | FAILED | REFUNDED"
+    string reference UK
+    string failureReason
+    datetime paidAt
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  ORDER_EVENT {
+    int id PK
+    int orderId FK
+    string status
+    string note
+    datetime createdAt
+  }
+
+  NOTIFICATION {
+    int id PK
+    int userId FK
+    string type "ORDER | ACCOUNT | SYSTEM"
+    string title
+    string message
+    int orderId FK
+    datetime readAt
+    datetime createdAt
+  }
+
+  REVIEW {
+    int id PK
+    int userId FK
+    int productId FK
+    int orderId FK
+    int rating
+    string comment
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  COFFEE_PROFILE {
+    int id PK
+    int userId FK
+    string name
+    int productId FK
+    int brewMethodId FK
+    string roastLevel
+    string grindSize
+    int weightGrams
+    string notes
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  REPORT {
+    int id PK
+    string type "SALES | ORDERS | CUSTOMERS"
+    string title
+    datetime rangeStart
+    datetime rangeEnd
+    string dataJson
+    int generatedById FK
+    datetime generatedAt
+  }

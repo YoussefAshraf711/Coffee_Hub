@@ -1,0 +1,24 @@
+@startuml Coffee Hub — Payment Status
+' Payment status is stored on the single Payment row attached to an order.
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam state {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+  ArrowColor #6B4A32
+}
+state PENDING
+state PAID
+state FAILED
+state REFUNDED
+
+[*] --> PENDING : payment row created
+PENDING --> PAID : gateway authorises
+PENDING --> FAILED : gateway declines
+FAILED --> PAID : retry authorises
+PAID --> REFUNDED : order cancelled after payment
+PAID --> [*] : delivered
+REFUNDED --> [*]
+FAILED --> [*] : order cancelled
+@enduml

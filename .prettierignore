@@ -1,0 +1,13 @@
+# Supplied course material and binary exports are kept byte-for-byte.
+Coffee Hub – Software Requirements Specification (SRS).md
+diagram.drawio*.png
+docs/diagrams/
+
+# Local/generated files
+.env
+prisma/*.db
+prisma/*.db-journal
+.data/
+.next/
+node_modules/
+coverage/

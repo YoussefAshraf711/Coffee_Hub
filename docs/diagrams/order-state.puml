@@ -1,0 +1,49 @@
+@startuml Coffee Hub — Order State Machine
+' Corrected lifecycle enforced by src/lib/order-state.ts and the server actions.
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam state {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+  ArrowColor #6B4A32
+}
+skinparam note {
+  BackgroundColor #FBF4E8
+  BorderColor #CBB89F
+}
+
+state "PENDING\norder placed, payment initiated" as PENDING
+state "PAYMENT_FAILED\ncustomer may retry" as PAYMENT_FAILED
+state "CONFIRMED\npayment verified" as CONFIRMED
+state "PREPARING" as PREPARING
+state "SHIPPED" as SHIPPED
+state "DELIVERED" as DELIVERED
+state "CANCELLED" as CANCELLED
+
+[*] --> PENDING : cart checked out\n(order + payment rows created)
+PENDING --> PAYMENT_FAILED : gateway declines\n(payment FAILED)
+PAYMENT_FAILED -up-> PENDING : retry succeeds\n(payment PAID)
+PENDING --> CONFIRMED : admin confirms\n(payment must be PAID)
+CONFIRMED --> PREPARING : admin starts packing
+PREPARING --> SHIPPED : admin dispatches
+SHIPPED --> DELIVERED : admin marks delivered
+PENDING --> CANCELLED : customer or admin
+CONFIRMED --> CANCELLED : customer or admin
+PREPARING --> CANCELLED : admin only
+PAYMENT_FAILED --> CANCELLED : admin
+DELIVERED --> [*]
+CANCELLED --> [*]
+
+note right of CONFIRMED
+  Guard: an order can never enter CONFIRMED, PREPARING,
+  SHIPPED or DELIVERED unless its Payment.status is PAID.
+  This is enforced in the server action, not only in the UI.
+end note
+
+note bottom of CANCELLED
+  Cancelling a PAID order also moves the payment to REFUNDED.
+  A customer may cancel only while the order is PENDING or CONFIRMED.
+  Every transition writes an OrderEvent and notifies the customer.
+end note
+@enduml

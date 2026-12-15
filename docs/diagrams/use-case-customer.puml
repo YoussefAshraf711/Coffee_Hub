@@ -1,0 +1,91 @@
+@startuml Coffee Hub — Guest and Customer Use Cases
+' Corrected use-case model (customer-facing scope).
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam defaultFontName "Helvetica"
+skinparam usecase {
+  BackgroundColor #FBF4E8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+}
+skinparam actor {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+}
+skinparam rectangle {
+  BackgroundColor #FFFDF8
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+left to right direction
+
+actor Guest as G
+actor Customer as C
+actor "Payment Gateway" as PG <<external>>
+C --|> G
+
+rectangle "Coffee Hub storefront" {
+  usecase "Register / sign in" as UC_AUTH
+  usecase "Browse coffee encyclopedia" as UC_HUB
+  usecase "Compare coffee origins" as UC_COMPARE
+  usecase "Explore flavor wheel" as UC_WHEEL
+  usecase "Read roast & brewing guides" as UC_LEARN
+  usecase "Use brew wizard" as UC_WIZARD
+  usecase "Save wizard result as profile" as UC_SAVE_WIZARD
+  usecase "Browse & search products" as UC_SHOP
+  usecase "Customize coffee" as UC_CUSTOM
+  usecase "Manage cart" as UC_CART
+  usecase "Place order" as UC_ORDER
+  usecase "Pay via gateway" as UC_PAY
+  usecase "Retry failed payment" as UC_RETRY
+  usecase "Track order" as UC_TRACK
+  usecase "Cancel order" as UC_CANCEL
+  usecase "Manage coffee profiles" as UC_PROFILES
+  usecase "Reorder saved profile" as UC_REORDER
+  usecase "Rate & review purchased coffee" as UC_REVIEW
+  usecase "Manage account & notifications" as UC_ACCOUNT
+}
+
+G --> UC_HUB
+G --> UC_COMPARE
+G --> UC_WHEEL
+G --> UC_LEARN
+G --> UC_WIZARD
+G --> UC_SHOP
+G --> UC_CUSTOM
+G --> UC_CART
+G --> UC_AUTH
+
+C --> UC_ORDER
+C --> UC_TRACK
+C --> UC_CANCEL
+C --> UC_PROFILES
+C --> UC_REVIEW
+C --> UC_ACCOUNT
+C --> UC_SAVE_WIZARD
+
+UC_ORDER ..> UC_PAY : <<include>>
+UC_ORDER ..> UC_AUTH : <<include>>
+UC_RETRY ..> UC_PAY : <<extend>>
+UC_PAY --> PG
+UC_SAVE_WIZARD ..> UC_WIZARD : <<extend>>
+UC_REORDER ..> UC_CART : <<include>>
+UC_REVIEW ..> UC_TRACK : <<extend>>
+UC_CANCEL ..> UC_TRACK : <<extend>>
+
+legend right
+  Solid line: primary actor association.
+  Dashed line: UML <<include>> or <<extend>>.
+  Customer-specific use cases require an authenticated,
+  active account. Guests keep a device-bound cart that is
+  merged into their account cart after sign-in.
+end legend
+
+note bottom of UC_PAY
+  Card data is validated in the checkout request,
+  sent to the gateway abstraction, and discarded.
+  Only the masked method and gateway reference are stored.
+end note
+@enduml

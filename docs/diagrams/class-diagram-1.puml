@@ -1,0 +1,168 @@
+@startuml Coffee Hub — Class Diagram (1/2) — Identity, Catalog & Wizard
+' Corrected implementation model. Mirrors prisma/schema.prisma.
+' Part 2 covers cart, orders, payments, profiles, reviews and reports.
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName "Helvetica"
+skinparam class {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  ArrowColor #6B4A32
+  FontColor #2C1B12
+  HeaderBackgroundColor #F1E3CE
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+hide empty methods
+hide circle
+
+package "Identity & access" {
+  class User <<entity>> {
+    - id: Int
+    - name: String
+    - email: String
+    - passwordHash: String
+    - phone: String?
+    - address: String?
+    - role: Role
+    - status: AccountStatus
+    - createdAt: DateTime
+    - updatedAt: DateTime
+  }
+
+  class PasswordResetToken <<entity>> {
+    - id: String
+    - tokenHash: String
+    - expiresAt: DateTime
+    - usedAt: DateTime?
+    - createdAt: DateTime
+  }
+}
+
+package "Catalog & Coffee Hub" {
+  class Origin <<entity>> {
+    - id: Int
+    - slug: String
+    - country: String
+    - region: String?
+    - summary: String
+    - description: String
+    - heritage: String?
+    - funFact: String?
+    - acidity: Int
+    - body: Int
+    - accent: String
+    - sortOrder: Int
+  }
+
+  class Product <<entity>> {
+    - id: Int
+    - slug: String
+    - name: String
+    - beanType: BeanType
+    - roastLevel: RoastLevel
+    - description: String
+    - pricePer250gCents: Int
+    - isAvailable: Boolean
+    - isFeatured: Boolean
+    - allowRoastCustomization: Boolean
+    - imageUrl: String?
+    - sortOrder: Int
+  }
+
+  class FlavorCategory <<entity>> {
+    - id: Int
+    - slug: String
+    - name: String
+    - description: String
+    - color: String
+    - sortOrder: Int
+  }
+
+  class FlavorNote <<entity>> {
+    - id: Int
+    - slug: String
+    - name: String
+    - description: String?
+    - sortOrder: Int
+  }
+
+  class OriginFlavorNote <<join>> {
+    - originId: Int
+    - flavorNoteId: Int
+  }
+
+  class ProductFlavorNote <<join>> {
+    - productId: Int
+    - flavorNoteId: Int
+  }
+
+  class BrewMethod <<entity>> {
+    - id: Int
+    - slug: String
+    - name: String
+    - description: String
+    - waterTempC: Int
+    - ratio: String
+    - extractionTime: String
+    - sortOrder: Int
+  }
+
+  class WizardRule <<entity>> {
+    - id: Int
+    - drinkStyle: DrinkStyle
+    - flavorPref: FlavorPref
+    - roastLevel: RoastLevel
+    - grindSize: GrindSize
+    - rationale: String
+    - priority: Int
+  }
+
+  class ContentBlock <<entity>> {
+    - id: Int
+    - key: String
+    - group: String
+    - title: String
+    - body: String
+    - sortOrder: Int
+  }
+}
+
+User "1" -- "0..*" PasswordResetToken : requests
+Origin "1" -- "0..*" Product : sources
+Origin "1" -- "0..*" OriginFlavorNote
+FlavorNote "1" -- "0..*" OriginFlavorNote
+Product "1" -- "0..*" ProductFlavorNote
+FlavorNote "1" -- "0..*" ProductFlavorNote
+FlavorCategory "1" -- "0..*" FlavorNote : groups
+BrewMethod "1" -- "0..*" WizardRule : answer 1
+Origin "1" -- "0..*" WizardRule : recommends
+Product "0..1" -- "0..*" WizardRule : suggests
+
+note bottom of User
+  One User table implements Guests (no row), Customers and Admins.
+  There are no separate Admin/Customer subclasses. Role and
+  AccountStatus are columns, checked by server-side guards.
+end note
+
+note bottom of WizardRule
+  Unique on (brewMethodId, drinkStyle, flavorPref). The
+  recommendation is an exact three-answer lookup, never ML.
+  Product is optional; origin and roast/grind are always set.
+end note
+
+note bottom of ContentBlock
+  Editorial blocks are addressed by a stable key, so admin edits
+  cannot break the public routes that read them.
+end note
+
+legend bottom
+  Enumerations used here: Role { CUSTOMER, ADMIN } · AccountStatus { ACTIVE, SUSPENDED }
+  BeanType { ARABICA, ROBUSTA, BLEND } · RoastLevel { LIGHT, MEDIUM, DARK }
+  GrindSize { WHOLE_BEAN, EXTRA_FINE, FINE, MEDIUM, COARSE }
+  DrinkStyle { BLACK, WITH_MILK } · FlavorPref { FRUITY_ACIDIC, CLASSIC }
+end legend
+@enduml

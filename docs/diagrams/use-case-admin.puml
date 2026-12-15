@@ -1,0 +1,67 @@
+@startuml Coffee Hub — Administrator Use Cases
+' Corrected use-case model (admin scope).
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam defaultFontName "Helvetica"
+skinparam usecase {
+  BackgroundColor #FBF4E8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+}
+skinparam actor {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+}
+skinparam rectangle {
+  BackgroundColor #FFFDF8
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+left to right direction
+
+actor Administrator as A
+
+rectangle "Coffee Hub admin panel" {
+  usecase "Sign in with an admin account" as UC_AUTH
+  usecase "View dashboard KPIs" as UC_DASH
+  usecase "Manage products & catalog" as UC_PRODUCTS
+  usecase "Manage origins, flavor wheel\n& brewing content" as UC_CONTENT
+  usecase "Manage editorial content blocks" as UC_EDITORIAL
+  usecase "Manage brew wizard rules" as UC_WIZARD
+  usecase "Manage orders & fulfilment" as UC_ORDERS
+  usecase "Manage customer accounts" as UC_CUSTOMERS
+  usecase "Generate & export reports" as UC_REPORTS
+}
+
+A --> UC_AUTH
+A --> UC_DASH
+A --> UC_PRODUCTS
+A --> UC_CONTENT
+A --> UC_EDITORIAL
+A --> UC_WIZARD
+A --> UC_ORDERS
+A --> UC_CUSTOMERS
+A --> UC_REPORTS
+
+UC_DASH ..> UC_AUTH : <<include>>
+UC_PRODUCTS ..> UC_AUTH : <<include>>
+UC_CONTENT ..> UC_AUTH : <<include>>
+UC_EDITORIAL ..> UC_AUTH : <<include>>
+UC_WIZARD ..> UC_AUTH : <<include>>
+UC_ORDERS ..> UC_AUTH : <<include>>
+UC_CUSTOMERS ..> UC_AUTH : <<include>>
+UC_REPORTS ..> UC_AUTH : <<include>>
+
+note bottom of UC_ORDERS
+  Order transitions are whitelisted. Confirming, preparing,
+  shipping or delivering requires a PAID payment. Every change
+  writes an OrderEvent and notifies the customer.
+end note
+
+note bottom of UC_CUSTOMERS
+  Admins can suspend or reactivate customer accounts but cannot
+  suspend themselves or another administrator.
+end note
+@enduml

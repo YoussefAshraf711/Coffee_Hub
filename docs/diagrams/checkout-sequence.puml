@@ -1,0 +1,78 @@
+@startuml Coffee Hub — Checkout and Payment Sequence
+' Corrected interaction model for the implemented checkout flow.
+autonumber
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam sequence {
+  ArrowColor #6B4A32
+  ActorBorderColor #8A5A36
+  ActorBackgroundColor #FFFDF8
+  ParticipantBorderColor #8A5A36
+  ParticipantBackgroundColor #FBF4E8
+  LifeLineBorderColor #CBB89F
+  LifeLineBackgroundColor #FFFDF8
+}
+skinparam note {
+  BackgroundColor #FBF4E8
+  BorderColor #CBB89F
+}
+
+actor Customer
+participant "Checkout page\n(Server Component)" as Page
+participant "placeOrderAction\n(Server Action)" as Action
+participant "Cart / pricing\n(domain libs)" as Cart
+participant "Payment gateway\n(abstraction)" as Gateway
+database "Database\n(Prisma)" as DB
+participant "Notification + mail" as Notify
+
+Customer -> Page : open /checkout
+Page -> DB : load cart, items, profile address
+DB --> Page : cart snapshot
+Page --> Customer : delivery + card form\n(no totals trusted from client)
+
+Customer -> Action : submit address, notes,\ncard fields, cart identity
+Action -> Action : requireCustomer() + Zod validation
+note right of Action
+  Card number, expiry and CVC exist only in this
+  request's memory. They are never written to the
+  database, application logs or analytics.
+end note
+
+Action -> Cart : price lines from current catalog
+Cart -> DB : read products and availability
+DB --> Cart : authoritative prices
+Cart --> Action : subtotal, shipping, total (cents)
+
+Action -> DB : BEGIN transaction
+Action -> DB : create Order (PENDING)\n+ OrderItem snapshots + Payment (PENDING)
+DB --> Action : orderNumber
+Action -> DB : COMMIT
+
+Action -> Gateway : chargeCard(total, card)
+alt payment authorised
+  Gateway --> Action : ok + reference + masked method
+  Action -> DB : Payment = PAID, method, reference, paidAt\nOrderEvent(PENDING)
+  Action -> DB : clear cart items
+  Action -> Notify : in-app notification + receipt email
+  Action --> Customer : redirect /account/orders/{orderNumber}?placed=1
+else payment declined
+  Gateway --> Action : declined + reason
+  Action -> DB : Payment = FAILED + reason\nOrder = PAYMENT_FAILED\nOrderEvent(PAYMENT_FAILED)
+  Action --> Customer : redirect /checkout/payment/{orderNumber}?failed=1
+  Customer -> Action : retry with new card
+  Action -> Gateway : chargeCard(total, new card)
+  alt retry authorised
+    Action -> DB : Payment = PAID\nOrder = PENDING
+    Action --> Customer : order page
+  else retry declined
+    Action --> Customer : retry page (order stays PAYMENT_FAILED)
+  end
+end
+
+note over Action, DB
+  The order is created before the gateway call so a
+  network failure never loses the cart or the payment
+  attempt. A failed attempt can be retried without
+  creating a duplicate order.
+end note
+@enduml

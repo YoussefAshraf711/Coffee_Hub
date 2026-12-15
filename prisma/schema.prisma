@@ -1,0 +1,464 @@
+// Coffee Hub — data model
+// Development database: SQLite. The schema is intentionally portable to
+// PostgreSQL (change the datasource provider and DATABASE_URL).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enumerations
+// ---------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum BeanType {
+  ARABICA
+  ROBUSTA
+  BLEND
+}
+
+enum RoastLevel {
+  LIGHT
+  MEDIUM
+  DARK
+}
+
+enum GrindSize {
+  WHOLE_BEAN
+  EXTRA_FINE
+  FINE
+  MEDIUM
+  COARSE
+}
+
+enum DrinkStyle {
+  BLACK
+  WITH_MILK
+}
+
+enum FlavorPref {
+  FRUITY_ACIDIC
+  CLASSIC
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  PAYMENT_FAILED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum NotificationType {
+  ORDER
+  ACCOUNT
+  SYSTEM
+}
+
+enum ReportType {
+  SALES
+  ORDERS
+  CUSTOMERS
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id           Int           @id @default(autoincrement())
+  name         String
+  email        String        @unique
+  passwordHash String
+  phone        String?
+  address      String?
+  role         Role          @default(CUSTOMER)
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  cart          Cart?
+  orders        Order[]
+  profiles      CoffeeProfile[]
+  reviews       Review[]
+  notifications Notification[]
+  resetTokens   PasswordResetToken[]
+  reports       Report[]             @relation("ReportAuthor")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    Int
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Coffee Hub encyclopedia
+// ---------------------------------------------------------------------------
+
+model Origin {
+  id          Int     @id @default(autoincrement())
+  slug        String  @unique
+  country     String
+  region      String?
+  summary     String
+  description String
+  heritage    String?
+  funFact     String?
+  acidity     Int     @default(3)
+  body        Int     @default(3)
+  accent      String  @default("#b4552d")
+  sortOrder   Int     @default(0)
+
+  flavorNotes OriginFlavorNote[]
+  products    Product[]
+  wizardRules WizardRule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model FlavorCategory {
+  id          Int    @id @default(autoincrement())
+  slug        String @unique
+  name        String
+  description String
+  color       String @default("#b4552d")
+  sortOrder   Int    @default(0)
+
+  notes FlavorNote[]
+}
+
+model FlavorNote {
+  id          Int     @id @default(autoincrement())
+  slug        String  @unique
+  name        String
+  description String?
+  sortOrder   Int     @default(0)
+  categoryId  Int
+
+  category FlavorCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  origins  OriginFlavorNote[]
+  products ProductFlavorNote[]
+
+  @@index([categoryId])
+}
+
+model OriginFlavorNote {
+  originId     Int
+  flavorNoteId Int
+
+  origin     Origin     @relation(fields: [originId], references: [id], onDelete: Cascade)
+  flavorNote FlavorNote @relation(fields: [flavorNoteId], references: [id], onDelete: Cascade)
+
+  @@id([originId, flavorNoteId])
+  @@index([flavorNoteId])
+}
+
+model ProductFlavorNote {
+  productId    Int
+  flavorNoteId Int
+
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  flavorNote FlavorNote @relation(fields: [flavorNoteId], references: [id], onDelete: Cascade)
+
+  @@id([productId, flavorNoteId])
+  @@index([flavorNoteId])
+}
+
+model ContentBlock {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  group     String   @default("learn")
+  title     String
+  body      String
+  sortOrder Int      @default(0)
+  updatedAt DateTime @updatedAt
+}
+
+// ---------------------------------------------------------------------------
+// Catalog
+// ---------------------------------------------------------------------------
+
+model Product {
+  id                      Int        @id @default(autoincrement())
+  slug                    String     @unique
+  name                    String
+  originId                Int
+  beanType                BeanType   @default(ARABICA)
+  roastLevel              RoastLevel
+  description             String
+  pricePer250gCents       Int
+  isAvailable             Boolean    @default(true)
+  isFeatured              Boolean    @default(false)
+  allowRoastCustomization Boolean    @default(true)
+  imageUrl                String?
+  sortOrder               Int        @default(0)
+  createdAt               DateTime   @default(now())
+  updatedAt               DateTime   @updatedAt
+
+  origin      Origin              @relation(fields: [originId], references: [id], onDelete: Restrict)
+  flavorNotes ProductFlavorNote[]
+  cartItems   CartItem[]
+  orderItems  OrderItem[]
+  reviews     Review[]
+  profiles    CoffeeProfile[]
+  wizardRules WizardRule[]
+
+  @@index([originId])
+  @@index([roastLevel])
+  @@index([isAvailable])
+}
+
+model BrewMethod {
+  id             Int    @id @default(autoincrement())
+  slug           String @unique
+  name           String
+  description    String
+  waterTempC     Int
+  ratio          String
+  extractionTime String
+  sortOrder      Int    @default(0)
+
+  profiles    CoffeeProfile[]
+  wizardRules WizardRule[]
+}
+
+model WizardRule {
+  id           Int        @id @default(autoincrement())
+  brewMethodId Int
+  drinkStyle   DrinkStyle
+  flavorPref   FlavorPref
+  originId     Int
+  productId    Int?
+  roastLevel   RoastLevel
+  grindSize    GrindSize
+  rationale    String
+  priority     Int        @default(0)
+
+  brewMethod BrewMethod @relation(fields: [brewMethodId], references: [id], onDelete: Restrict)
+  origin     Origin     @relation(fields: [originId], references: [id], onDelete: Restrict)
+  product    Product?   @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@unique([brewMethodId, drinkStyle, flavorPref])
+  @@index([originId])
+}
+
+// ---------------------------------------------------------------------------
+// Cart
+// ---------------------------------------------------------------------------
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  token     String?  @unique
+  userId    Int?     @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id          Int        @id @default(autoincrement())
+  cartId      Int
+  productId   Int
+  quantity    Int
+  grindSize   GrindSize
+  roastLevel  RoastLevel
+  weightGrams Int
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([cartId, productId, grindSize, roastLevel, weightGrams])
+  @@index([productId])
+}
+
+// ---------------------------------------------------------------------------
+// Orders and payments
+// ---------------------------------------------------------------------------
+
+model Order {
+  id              Int         @id @default(autoincrement())
+  orderNumber     String      @unique
+  userId          Int
+  status          OrderStatus @default(PENDING)
+  subtotalCents   Int
+  shippingCents   Int         @default(0)
+  totalCents      Int
+  deliveryAddress String
+  notes           String?
+  placedAt        DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+  cancelledAt     DateTime?
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items         OrderItem[]
+  payment       Payment?
+  events        OrderEvent[]
+  notifications Notification[]
+  reviews       Review[]
+
+  @@index([userId])
+  @@index([status])
+  @@index([placedAt])
+}
+
+model OrderItem {
+  id             Int        @id @default(autoincrement())
+  orderId        Int
+  productId      Int
+  productName    String
+  originCountry  String
+  unitPriceCents Int
+  quantity       Int
+  grindSize      GrindSize
+  roastLevel     RoastLevel
+  weightGrams    Int
+  lineTotalCents Int
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Payment {
+  id            Int           @id @default(autoincrement())
+  orderId       Int           @unique
+  amountCents   Int
+  currency      String        @default("USD")
+  method        String        @default("card")
+  provider      String        @default("sandbox")
+  status        PaymentStatus @default(PENDING)
+  reference     String?       @unique
+  failureReason String?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model OrderEvent {
+  id        Int         @id @default(autoincrement())
+  orderId   Int
+  status    OrderStatus
+  note      String?
+  createdAt DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model Notification {
+  id        Int              @id @default(autoincrement())
+  userId    Int
+  type      NotificationType @default(ORDER)
+  title     String
+  message   String
+  orderId   Int?
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([userId, readAt])
+}
+
+// ---------------------------------------------------------------------------
+// Customer content
+// ---------------------------------------------------------------------------
+
+model Review {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  productId Int
+  orderId   Int?
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, productId])
+  @@index([productId])
+}
+
+model CoffeeProfile {
+  id           Int        @id @default(autoincrement())
+  userId       Int
+  name         String
+  productId    Int
+  brewMethodId Int
+  roastLevel   RoastLevel
+  grindSize    GrindSize
+  weightGrams  Int        @default(250)
+  notes        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId], references: [id], onDelete: Restrict)
+  brewMethod BrewMethod @relation(fields: [brewMethodId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Admin reporting
+// ---------------------------------------------------------------------------
+
+model Report {
+  id            Int        @id @default(autoincrement())
+  type          ReportType
+  title         String
+  rangeStart    DateTime
+  rangeEnd      DateTime
+  dataJson      String
+  generatedById Int
+  generatedAt   DateTime   @default(now())
+
+  generatedBy User @relation("ReportAuthor", fields: [generatedById], references: [id], onDelete: Restrict)
+
+  @@index([type, generatedAt])
+}

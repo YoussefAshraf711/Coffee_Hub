@@ -1,0 +1,192 @@
+@startuml Coffee Hub — Class Diagram (2/2) — Cart, Orders, Profiles & Reporting
+' Corrected implementation model. Mirrors prisma/schema.prisma.
+' Part 1 covers identity, catalog and wizard entities.
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam defaultFontName "Helvetica"
+skinparam class {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  ArrowColor #6B4A32
+  FontColor #2C1B12
+  HeaderBackgroundColor #F1E3CE
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+hide empty methods
+hide circle
+
+package "Commerce" {
+  class User <<entity>> {
+    - id: Int
+    - name: String
+    - email: String
+    - role: Role
+    - status: AccountStatus
+  }
+
+  class Cart <<entity>> {
+    - id: Int
+    - token: String?
+    - createdAt: DateTime
+    - updatedAt: DateTime
+  }
+
+  class CartItem <<entity>> {
+    - id: Int
+    - quantity: Int
+    - grindSize: GrindSize
+    - roastLevel: RoastLevel
+    - weightGrams: Int
+  }
+
+  class Order <<entity>> {
+    - id: Int
+    - orderNumber: String
+    - status: OrderStatus
+    - subtotalCents: Int
+    - shippingCents: Int
+    - totalCents: Int
+    - deliveryAddress: String
+    - notes: String?
+    - placedAt: DateTime
+    - cancelledAt: DateTime?
+  }
+
+  class OrderItem <<entity>> {
+    - id: Int
+    - productName: String
+    - originCountry: String
+    - unitPriceCents: Int
+    - quantity: Int
+    - grindSize: GrindSize
+    - roastLevel: RoastLevel
+    - weightGrams: Int
+    - lineTotalCents: Int
+  }
+
+  class Payment <<entity>> {
+    - id: Int
+    - amountCents: Int
+    - currency: String
+    - method: String
+    - provider: String
+    - status: PaymentStatus
+    - reference: String?
+    - failureReason: String?
+    - paidAt: DateTime?
+  }
+
+  class OrderEvent <<entity>> {
+    - id: Int
+    - status: OrderStatus
+    - note: String?
+    - createdAt: DateTime
+  }
+
+  class Notification <<entity>> {
+    - id: Int
+    - type: NotificationType
+    - title: String
+    - message: String
+    - readAt: DateTime?
+  }
+}
+
+package "Customer content & reporting" {
+  class CoffeeProfile <<entity>> {
+    - id: Int
+    - name: String
+    - roastLevel: RoastLevel
+    - grindSize: GrindSize
+    - weightGrams: Int
+    - notes: String?
+  }
+
+  class Review <<entity>> {
+    - id: Int
+    - rating: Int
+    - comment: String?
+    - createdAt: DateTime
+    - updatedAt: DateTime
+  }
+
+  class Report <<entity>> {
+    - id: Int
+    - type: ReportType
+    - title: String
+    - rangeStart: DateTime
+    - rangeEnd: DateTime
+    - dataJson: String
+    - generatedAt: DateTime
+  }
+}
+
+class Product <<entity>> {
+  - id: Int
+  - name: String
+  - pricePer250gCents: Int
+  - isAvailable: Boolean
+}
+
+class BrewMethod <<entity>> {
+  - id: Int
+  - name: String
+}
+
+User "1" -- "0..1" Cart : owns
+User "1" -- "0..*" Order : places
+User "1" -- "0..*" Notification : receives
+User "1" -- "0..*" CoffeeProfile : saves
+User "1" -- "0..*" Review : writes
+User "1" -- "0..*" Report : generates
+
+Cart "1" *-- "0..*" CartItem
+Product "1" -- "0..*" CartItem : added as
+
+Order "1" *-- "1..*" OrderItem
+Product "1" -- "0..*" OrderItem : snapshotted as
+Order "1" -- "1" Payment : settled by
+Order "1" *-- "0..*" OrderEvent : audits
+Order "0..1" -- "0..*" Notification : references
+Order "0..1" -- "0..*" Review : verifies purchase
+
+Product "1" -- "0..*" CoffeeProfile : used in
+BrewMethod "1" -- "0..*" CoffeeProfile : brewed with
+Product "1" -- "0..*" Review : receives
+
+note bottom of Product
+  Full attribute list and catalog relationships are in class diagram 1/2.
+end note
+
+note bottom of OrderItem
+  Separate from CartItem on purpose: the line stores a name and
+  price snapshot, so later catalog edits never rewrite history.
+end note
+
+note bottom of Payment
+  Exactly one row per order, updated on retry. Card number, expiry
+  and CVC are never columns. Only method, provider, reference and
+  failure reason are stored.
+end note
+
+note bottom of Review
+  orderId is optional but, when present, proves the reviewer bought
+  the product. Unique (userId, productId) prevents duplicate reviews.
+end note
+
+note bottom of Report
+  dataJson is an immutable snapshot of the report at generation time.
+  Reports support SALES, ORDERS and CUSTOMERS types and export to PDF.
+end note
+
+legend bottom
+  Enumerations: OrderStatus { PENDING, CONFIRMED, PREPARING, SHIPPED,
+  DELIVERED, CANCELLED, PAYMENT_FAILED } · PaymentStatus { PENDING, PAID, FAILED, REFUNDED }
+  NotificationType { ORDER, ACCOUNT, SYSTEM } · ReportType { SALES, ORDERS, CUSTOMERS }
+  RoastLevel { LIGHT, MEDIUM, DARK } · GrindSize { WHOLE_BEAN, EXTRA_FINE, FINE, MEDIUM, COARSE }
+end legend
+@enduml

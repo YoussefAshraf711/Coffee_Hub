@@ -1,0 +1,90 @@
+@startuml Coffee Hub — Application Architecture
+' Logical component view of the Next.js 16 implementation.
+left to right direction
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam component {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+skinparam database {
+  BackgroundColor #F1E3CE
+  BorderColor #8A5A36
+}
+skinparam node {
+  BackgroundColor #FFFDF8
+  BorderColor #CBB89F
+}
+
+actor "Guest / Customer" as Shopper
+actor "Administrator" as Admin
+cloud "Payment gateway\n(sandbox adapter)" as Gateway
+node "SMTP / outbox" as Mail
+
+node "Browser" {
+  component "React 19 client components\nforms, cart, wizard, filters" as UI
+}
+
+node "Node.js runtime — Next.js 16 App Router" {
+  package "Storefront routes" {
+    component "Public pages\n/, /products, /coffee-hub,\n/flavor-wheel, /wizard, /learn" as Public
+    component "Account area\n/account, /orders, /profiles,\n/notifications, /settings" as Account
+  }
+  package "Admin routes" {
+    component "/admin dashboard, catalog,\norders, customers, reports" as AdminUI
+    component "PDF route handler\n/admin/reports/[id]/pdf" as PDF
+  }
+  package "Server layer" {
+    component "Server Actions\nZod validation + revalidation" as Actions
+    component "Auth guard\nJWT session + RBAC + status" as Guard
+    component "Domain services\npricing, cart, orders, wizard,\nprofiles, reporting" as Domain
+    component "Security utilities\nbcrypt, rate limiting, safe redirects" as Security
+  }
+  database "Prisma ORM" as ORM
+}
+
+database "SQLite (development)\nor PostgreSQL (production)" as DB
+folder ".data/outbox\n.eml messages + reset links" as Outbox
+
+Shopper --> UI
+Admin --> UI
+UI --> Public
+UI --> Account
+UI --> AdminUI
+UI --> Actions
+
+Public --> Domain
+Account --> Guard
+AdminUI --> Guard
+Guard --> Domain
+Actions --> Guard
+Actions --> Domain
+Actions --> Security
+Domain --> ORM
+ORM --> DB
+Actions --> Gateway : chargeCard()
+Actions --> Mail : status emails
+Mail --> Outbox
+AdminUI --> PDF
+PDF --> Domain
+PDF --> ORM
+
+note bottom of Guard
+  Every page under /account and /admin, and every
+  mutating Server Action, re-reads the user from the
+  database. A valid JWT is not enough: role and
+  AccountStatus are checked on each request.
+end note
+
+note bottom of Domain
+  Pure, testable functions where possible: money is
+  integer cents; order transitions are a whitelist;
+  the wizard is an exact three-key rule lookup.
+end note
+@enduml
