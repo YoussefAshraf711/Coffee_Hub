@@ -1,0 +1,55 @@
+@startuml Coffee Hub — Activity Diagram (Coffee Wizard & Profile)
+' Activity diagram for the rule-based Brew Wizard and saved Coffee Profile workflow.
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam activity {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+  DiamondBackgroundColor #F1E3CE
+  DiamondBorderColor #8A5A36
+  ArrowColor #6B4A32
+}
+skinparam swimlane {
+  BorderColor #CBB89F
+  TitleBackgroundColor #F1E3CE
+  TitleFontColor #2C1B12
+}
+
+|Shopper|
+start
+:Open Coffee Wizard (/wizard);
+
+repeat
+  :Select Brewing Tool\n(Espresso, V60, Moka, Turkish, French Press, Cold Brew);
+  :Select Drink Style\n(Black or With Milk);
+  :Select Flavor Direction\n(Fruity & Acidic or Classic);
+  :Submit Wizard Answers;
+
+  |Coffee Hub System|
+  :Query Unique WizardRule by\n(brewMethodId, drinkStyle, flavorPref);
+  :Load Recommended Origin, Product,\nRoast Level, Grind Size & Rationale;
+
+  |Shopper|
+  :Review Personalized Recommendation\n& Brewing Tips;
+repeat while (Retake or Adjust Answers?) is (yes) not (no)
+
+if (Save Profile or Add to Cart?) then (Add to Cart)
+  :Adjust Weight or Quantity (Optional);
+  :Click Add Recommended Coffee to Bag;
+  |Coffee Hub System|
+  :Create or Merge CartItem\nwith Pre-selected Settings;
+  stop
+else (Save Coffee Profile)
+  |Coffee Hub System|
+  if (Signed In?) then (yes)
+    :Save CoffeeProfile\n(Product, BrewMethod, Roast, Grind, Weight);
+    |Shopper|
+    :One-Click Reorder Available in Account;
+    stop
+  else (no)
+    :Redirect to Login;
+    stop
+  endif
+endif
+@enduml

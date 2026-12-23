@@ -1,0 +1,130 @@
+@startuml Coffee Hub — Object Diagram (Runtime Snapshot)
+' Concrete object instances and links matching Class Diagrams 1 & 2 and seeded demo data.
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam object {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  ArrowColor #6B4A32
+  FontColor #2C1B12
+  HeaderBackgroundColor #F1E3CE
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+
+package "Customer & Preferences" {
+  object "omar : User" as omar {
+    id = 2
+    name = "Omar Nasser"
+    email = "customer@coffeehub.test"
+    role = CUSTOMER
+    status = ACTIVE
+  }
+
+  object "morningV60 : CoffeeProfile" as profile {
+    id = 1
+    name = "Morning V60"
+    roastLevel = LIGHT
+    grindSize = MEDIUM
+    weightGrams = 250
+    notes = "15g coffee, 240g water, 94C."
+  }
+}
+
+package "Catalog & Brew Wizard" {
+  object "ethiopia : Origin" as ethiopia {
+    id = 1
+    slug = "ethiopia"
+    country = "Ethiopia"
+    acidity = 5
+    body = 2
+  }
+
+  object "yirgacheffe : Product" as product {
+    id = 1
+    slug = "yirgacheffe-bloom"
+    name = "Yirgacheffe Bloom"
+    beanType = ARABICA
+    roastLevel = LIGHT
+    pricePer250gCents = 2200
+    isAvailable = true
+  }
+
+  object "v60 : BrewMethod" as v60 {
+    id = 2
+    slug = "v60"
+    name = "V60 / Pour-over"
+    waterTempC = 94
+    ratio = "1:16"
+    extractionTime = "2:30 - 3:00"
+  }
+
+  object "v60FruityRule : WizardRule" as rule {
+    id = 4
+    drinkStyle = BLACK
+    flavorPref = FRUITY_ACIDIC
+    roastLevel = LIGHT
+    grindSize = MEDIUM
+  }
+}
+
+package "Completed Order & Review" {
+  object "order1 : Order" as order1 {
+    id = 1
+    orderNumber = "CH-2026-00001"
+    status = DELIVERED
+    subtotalCents = 4400
+    shippingCents = 500
+    totalCents = 4900
+  }
+
+  object "item1 : OrderItem" as item1 {
+    id = 1
+    productName = "Yirgacheffe Bloom"
+    originCountry = "Ethiopia"
+    unitPriceCents = 2200
+    quantity = 2
+    grindSize = MEDIUM
+    roastLevel = LIGHT
+    weightGrams = 250
+    lineTotalCents = 4400
+  }
+
+  object "payment1 : Payment" as payment1 {
+    id = 1
+    amountCents = 4900
+    currency = "USD"
+    method = "card ···· 4242"
+    provider = "sandbox"
+    status = PAID
+    reference = "SBX-SEED-00001"
+  }
+
+  object "review1 : Review" as review1 {
+    id = 1
+    rating = 5
+    comment = "Jasmine and peach, exactly as described..."
+  }
+}
+
+omar -- order1 : places
+omar -- profile : saves
+omar -- review1 : writes
+
+order1 *-- item1 : contains
+order1 -- payment1 : settled by
+order1 -- review1 : verifies
+
+item1 -- product : snapshotted from
+product -- ethiopia : sourced from
+profile -- product : blend of
+profile -- v60 : brewed with
+review1 -- product : about
+
+rule -- v60 : for
+rule -- ethiopia : recommends
+rule -- product : suggests
+@enduml

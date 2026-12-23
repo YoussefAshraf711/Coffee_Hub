@@ -1,6 +1,20 @@
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
+// The seed wipes every table before inserting demo data. Refuse to run in
+// production unless the operator explicitly opts in for a one-time reset.
+if (process.env.NODE_ENV === "production" && process.env.ALLOW_DESTRUCTIVE_SEED !== "true") {
+  console.error(
+    [
+      "Refusing to seed in production because prisma/seed.ts deletes all existing data.",
+      "If you really intend to reset the production database, re-run with:",
+      "  ALLOW_DESTRUCTIVE_SEED=true npm run db:seed",
+      "Never set ALLOW_DESTRUCTIVE_SEED in Vercel or run db:seed from build/postinstall.",
+    ].join("\n"),
+  );
+  process.exit(1);
+}
+
 const db = new PrismaClient();
 
 const DEMO_PASSWORD = "Coffee123!";

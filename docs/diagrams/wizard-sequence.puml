@@ -1,0 +1,51 @@
+@startuml Coffee Hub — Brew Wizard & Profile Sequence
+' Interaction sequence for the rule-based Coffee Wizard and adding/saving recommendations.
+autonumber
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam sequence {
+  ArrowColor #6B4A32
+  ActorBorderColor #8A5A36
+  ActorBackgroundColor #FFFDF8
+  ParticipantBorderColor #8A5A36
+  ParticipantBackgroundColor #FBF4E8
+  LifeLineBorderColor #CBB89F
+  LifeLineBackgroundColor #FFFDF8
+}
+skinparam note {
+  BackgroundColor #FBF4E8
+  BorderColor #CBB89F
+}
+
+actor Shopper
+participant "Wizard Page\n(/wizard)" as WizardUI
+participant "Wizard Service\n(lib/wizard.ts)" as WizardLib
+participant "addToCartAction\n(Server Action)" as CartAction
+participant "createCoffeeProfileAction\n(Server Action)" as ProfileAction
+database "Database\n(Prisma)" as DB
+
+Shopper -> WizardUI : open /wizard
+WizardUI -> DB : load BrewMethods
+DB --> WizardUI : 6 brew tools + tips
+WizardUI --> Shopper : display 3-step guided questionnaire
+
+Shopper -> WizardUI : select tool, drinkStyle, flavorPref
+WizardUI -> WizardLib : findWizardRule(brewMethodId, drinkStyle, flavorPref)
+WizardLib -> DB : indexed lookup on unique WizardRule
+DB --> WizardLib : matched rule + Origin + Product
+WizardLib --> WizardUI : origin, roastLevel, grindSize, rationale
+WizardUI --> Shopper : display recommendation + pre-filled form
+
+alt shopper adds recommendation to bag
+  Shopper -> CartAction : submit productId, roast, grind, weight, qty
+  CartAction -> DB : validate availability & upsert CartItem
+  DB --> CartAction : updated Cart
+  CartAction --> Shopper : success banner + updated bag count
+else authenticated shopper saves coffee profile
+  Shopper -> ProfileAction : submit name, productId, brewMethodId, roast, grind, weight
+  ProfileAction -> ProfileAction : requireUser() + Zod validation
+  ProfileAction -> DB : create CoffeeProfile
+  DB --> ProfileAction : saved profile
+  ProfileAction --> Shopper : redirect /account/profiles?saved=1
+end
+@enduml

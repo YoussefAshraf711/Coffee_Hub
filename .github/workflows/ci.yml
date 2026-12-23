@@ -19,9 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DATABASE_URL: "file:./ci.db"
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/coffeehub?schema=public"
+      DIRECT_URL: "postgresql://ci:ci@localhost:5432/coffeehub?schema=public"
       AUTH_SECRET: "ci-only-placeholder-secret-not-for-production-use-0001"
       APP_URL: "http://localhost:3000"
+      PAYMENT_PROVIDER: "sandbox"
+      CURRENCY: "USD"
+      MAIL_OUTBOX: "false"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - name: Checkout repository

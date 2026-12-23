@@ -1,14 +1,16 @@
 // Coffee Hub — data model
-// Development database: SQLite. The schema is intentionally portable to
-// PostgreSQL (change the datasource provider and DATABASE_URL).
+// Production database: PostgreSQL (Neon serverless Postgres).
+// DATABASE_URL uses the pooled connection at runtime; DIRECT_URL is the
+// direct connection used by Prisma CLI commands such as db push/migrations.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ---------------------------------------------------------------------------

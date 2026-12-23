@@ -33,6 +33,9 @@ yarn-error.log*
 .env.local
 .env*.local
 
+# Local course material (kept on disk, not published)
+/Sw1 Lab Manual.docx
+
 # database
 prisma/*.db
 prisma/*.db-journal
