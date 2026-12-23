@@ -1,0 +1,106 @@
+@startuml Coffee Hub — UML Component Diagram
+' Standard UML component diagram showing modular subsystems, interfaces, and dependencies.
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam defaultFontName "Helvetica"
+skinparam component {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  ArrowColor #6B4A32
+  FontColor #2C1B12
+}
+skinparam interface {
+  BackgroundColor #F1E3CE
+  BorderColor #8A5A36
+}
+skinparam package {
+  BackgroundColor #FBF7F0
+  BorderColor #CBB89F
+  FontColor #5C4636
+}
+
+package "Presentation Layer (Next.js App Router)" {
+  [Storefront & Encyclopedia UI] as StoreUI
+  [Brew Wizard UI] as WizardUI
+  [Cart & Checkout UI] as CheckoutUI
+  [Customer Account UI] as AccountUI
+  [Admin Console UI] as AdminUI
+}
+
+package "Application & Security Layer" {
+  interface "IAuthSession" as IAuth
+  [Auth & RBAC Guard] as AuthGuard
+  [Server Actions Controller] as Actions
+  [PDF Report Route Handler] as PdfHandler
+}
+
+package "Domain Services Layer" {
+  interface "ICatalogRead" as ICatalog
+  interface "IWizardMatch" as IWizard
+  interface "ICartService" as ICart
+  interface "IOrderCheckout" as IOrder
+  interface "IProfileReview" as IProfile
+  interface "IReportExport" as IReport
+
+  [Catalog & Flavor Service] as CatalogSvc
+  [Wizard Rule Engine] as WizardSvc
+  [Cart & Pricing Service] as CartSvc
+  [Order & Payment Service] as OrderSvc
+  [Profile & Review Service] as ProfileSvc
+  [Analytics & Report Service] as ReportSvc
+}
+
+package "Data & Integration Layer" {
+  interface "IPersistence" as IData
+  interface "IPaymentGateway" as IPay
+  interface "INotifier" as INotify
+
+  [Prisma Repository] as PrismaRepo
+  [Payment Gateway Adapter] as PayAdapter
+  [Notification & Mailer] as Mailer
+  database "Database\n(SQLite / PostgreSQL)" as DB
+}
+
+IAuth - AuthGuard
+ICatalog - CatalogSvc
+IWizard - WizardSvc
+ICart - CartSvc
+IOrder - OrderSvc
+IProfile - ProfileSvc
+IReport - ReportSvc
+IData - PrismaRepo
+IPay - PayAdapter
+INotify - Mailer
+
+StoreUI ..> ICatalog
+WizardUI ..> IWizard
+WizardUI ..> Actions
+CheckoutUI ..> Actions
+AccountUI ..> IAuth
+AccountUI ..> Actions
+AdminUI ..> IAuth
+AdminUI ..> Actions
+AdminUI ..> PdfHandler
+
+Actions ..> IAuth
+Actions ..> ICatalog
+Actions ..> ICart
+Actions ..> IOrder
+Actions ..> IProfile
+Actions ..> IReport
+
+PdfHandler ..> IAuth
+PdfHandler ..> IReport
+
+CatalogSvc ..> IData
+WizardSvc ..> IData
+CartSvc ..> IData
+OrderSvc ..> IData
+OrderSvc ..> IPay
+OrderSvc ..> INotify
+ProfileSvc ..> IData
+ReportSvc ..> IData
+
+PrismaRepo ..> DB
+@enduml

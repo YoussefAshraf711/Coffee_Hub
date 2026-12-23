@@ -1,0 +1,94 @@
+@startuml Coffee Hub — Activity Diagram (Order, Checkout & Fulfillment)
+' Swimlane activity diagram covering cart, authentication, payment, and admin fulfillment.
+skinparam shadowing false
+skinparam defaultFontName "Helvetica"
+skinparam activity {
+  BackgroundColor #FFFDF8
+  BorderColor #8A5A36
+  FontColor #2C1B12
+  DiamondBackgroundColor #F1E3CE
+  DiamondBorderColor #8A5A36
+  ArrowColor #6B4A32
+}
+skinparam swimlane {
+  BorderColor #CBB89F
+  TitleBackgroundColor #F1E3CE
+  TitleFontColor #2C1B12
+}
+
+|Customer|
+start
+:Browse Catalog or Coffee Hub;
+:Select Coffee, Weight, Grind & Roast;
+:Add Item to Cart;
+
+|Coffee Hub System|
+:Persist CartItem in Database\n(linked to User or Guest Cookie);
+
+|Customer|
+:Open Cart & Review Totals;
+:Proceed to Checkout;
+
+|Coffee Hub System|
+if (Customer Signed In?) then (no)
+  |Customer|
+  :Sign In or Register Account;
+  |Coffee Hub System|
+  :Merge Guest Cart into User Cart;
+else (yes)
+endif
+
+|Customer|
+:Enter Delivery Address & Card Details;
+:Submit Order;
+
+|Coffee Hub System|
+:Validate Session & Zod Input;
+:Reprice Items from Live Catalog;
+:Create Order (PENDING), OrderItems\n& Payment (PENDING) in Transaction;
+:Clear Cart Items;
+
+|Payment Gateway|
+:Authorize Card Charge\n(card fields in memory only);
+
+if (Payment Approved?) then (yes)
+  |Coffee Hub System|
+  fork
+    :Mark Payment = PAID\n& Store Masked Reference;
+  fork again
+    :Record OrderEvent (PENDING);
+  fork again
+    :Create In-App Notification\n& Send Confirmation Email;
+  end fork
+
+  |Administrator|
+  :Review Incoming Paid Order;
+  if (Cancel or Fulfill?) then (Fulfill)
+    :Confirm -> Prepare -> Ship -> Deliver;
+    |Coffee Hub System|
+    :Update OrderStatus & Notify Customer;
+    |Customer|
+    :Receive Order & Submit Verified Review;
+    stop
+  else (Cancel)
+    |Coffee Hub System|
+    :Mark Order = CANCELLED\n& Payment = REFUNDED;
+    stop
+  endif
+else (no)
+  |Coffee Hub System|
+  :Mark Payment = FAILED\n& Order = PAYMENT_FAILED;
+  :Notify Customer & Show Retry Page;
+  |Customer|
+  if (Retry Payment?) then (yes)
+    :Submit New Card Details;
+    |Payment Gateway|
+    :Re-attempt Card Authorization;
+    |Coffee Hub System|
+    :Update Existing Order & Payment;
+    stop
+  else (no)
+    stop
+  endif
+endif
+@enduml
