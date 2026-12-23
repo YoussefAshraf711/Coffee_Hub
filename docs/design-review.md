@@ -49,11 +49,11 @@ The corrected model also adds the entities the original diagrams were missing: `
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | NFR-03 (99.5% availability) | Cannot be guaranteed by application code alone. The architecture is stateless apart from the database/rate limiter; the target requires a production host, health checks, monitoring and an SLA.          |
 | NFR-05 (HTTPS/TLS)          | The application is HTTPS-ready: secure cookies in production, HSTS in production, and no mixed-content dependencies. TLS termination belongs to the reverse proxy/hosting layer; documentation covers it. |
-| NFR-14 (daily backup)       | The application does not schedule backups itself. Commands for SQLite and PostgreSQL, retention and restore testing are documented in the README and architecture guide.                                  |
+| NFR-14 (daily backup)       | The application does not schedule backups itself. Neon snapshots, `pg_dump`, retention and restore testing are documented in the README and architecture guide.                                           |
 
 ### 2.3 Deliberate implementation choices
 
-- **Server Actions instead of a separate REST API.** Fewer moving parts, same server-side validation and authorization. The PDF route is the only route handler.
+- **Server Actions instead of a separate REST API.** Fewer moving parts, same server-side validation and authorization. The PDF route and the lightweight `/api/health` probe are the only route handlers.
 - **Integer cents everywhere.** Floating-point money is a reliability bug waiting to happen; all totals, comparisons and PDF output use cents.
 - **Database-backed guest carts.** A cookie-only cart would lose data across devices and make merge behavior fragile. The cookie stores only a random token.
 - **One payment row per order, updated on retry.** This keeps the order/payment relationship 1:1, makes status easy to reason about, and avoids orphaned attempts. A production gateway integration could add an append-only attempt log later without changing the order contract.

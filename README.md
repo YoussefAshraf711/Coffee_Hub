@@ -21,37 +21,46 @@ The implementation follows the supplied SRS (`Coffee Hub – Software Requiremen
 
 ## Stack
 
-| Layer          | Choice                                                           |
-| -------------- | ---------------------------------------------------------------- |
-| Framework      | Next.js 16.5 (App Router, Server Components, Server Actions)     |
-| UI             | React 19.3, Tailwind CSS 4.3, Fraunces + Manrope via `next/font` |
-| Language       | TypeScript 6 (strict)                                            |
-| Data           | Prisma 6.19 + SQLite (development) — portable to PostgreSQL      |
-| Auth           | `jose` HS256 JWT in an httpOnly cookie, `bcryptjs` hashing       |
-| Validation     | Zod 4                                                            |
-| PDF            | PDFKit (server-side, streamed from a route handler)              |
-| Tests          | Vitest 5 (54 unit tests)                                         |
-| Icons / toasts | lucide-react, sonner                                             |
+| Layer          | Choice                                                                     |
+| -------------- | -------------------------------------------------------------------------- |
+| Framework      | Next.js 16.5 (App Router, Server Components, Server Actions)               |
+| UI             | React 19.3, Tailwind CSS 4.3, Fraunces + Manrope via `next/font`           |
+| Language       | TypeScript 6 (strict)                                                      |
+| Data           | Prisma 6.19 + Neon PostgreSQL (pooled `DATABASE_URL`, direct `DIRECT_URL`) |
+| Auth           | `jose` HS256 JWT in an httpOnly cookie, `bcryptjs` hashing                 |
+| Validation     | Zod 4                                                                      |
+| PDF            | PDFKit (server-side, streamed from a route handler)                        |
+| Tests          | Vitest 5 (54 unit tests)                                                   |
+| Icons / toasts | lucide-react, sonner                                                       |
 
 ---
 
 ## Quick start
 
-**Requirements:** Node.js 20.9+ (developed on Node 26), npm 10+.
+**Requirements:** Node.js 20.9+ (CI uses Node 22), npm 10+, and a free [Neon](https://console.neon.tech) PostgreSQL project.
+
+1. Create a Neon project and keep the default `main` branch for production. Create a `dev` branch for local development.
+2. Copy the **pooled** and **direct** connection strings for the `dev` branch:
+   - `DATABASE_URL` — pooled connection (hostname contains `-pooler`), used by the app at runtime.
+   - `DIRECT_URL` — direct connection (no `-pooler`), used by Prisma CLI commands.
+3. Create the local environment file and fill in the values:
+
+```bash
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+# Put the generated value in AUTH_SECRET. For local email files set MAIL_OUTBOX="true".
+```
+
+4. Install, create the schema on the `dev` branch, seed demo data, and start:
 
 ```bash
 npm install
-cp .env.example .env
-# Generate a real session secret:
-node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
-# put it in AUTH_SECRET inside .env
-
-npm run db:push     # create prisma/dev.db from the schema
+npm run db:push     # push the Prisma schema to the Neon dev branch
 npm run db:seed     # demo users, catalog, orders, reviews, content, report
 npm run dev         # http://localhost:3000
 ```
 
-The app reads `.env` through `src/lib/env.ts`. `DATABASE_URL="file:./dev.db"` is relative to the `prisma/` directory.
+The app reads `.env` through `src/lib/env.ts`. `prisma/schema.prisma` uses `DATABASE_URL` at runtime and `DIRECT_URL` for Prisma CLI commands. Never commit `.env` or point local development at the production branch unless you are intentionally running a one-time production setup. The seed refuses to run when `NODE_ENV=production` unless `ALLOW_DESTRUCTIVE_SEED=true` is set explicitly.
 
 ### Demo accounts
 
@@ -76,17 +85,20 @@ Any future expiry (`MM/YY`) and any 3–4 digit CVC is accepted. These are test 
 
 ## Scripts
 
-| Command                           | Purpose                                |
-| --------------------------------- | -------------------------------------- |
-| `npm run dev`                     | Development server (Turbopack)         |
-| `npm run build` / `npm start`     | Production build / production server   |
-| `npm run lint`                    | ESLint (Next.js config)                |
-| `npm run typecheck`               | `tsc --noEmit`                         |
-| `npm test` / `npm run test:watch` | Vitest run / watch mode                |
-| `npm run db:push`                 | Push the Prisma schema to the database |
-| `npm run db:seed`                 | Recreate demo data (destructive)       |
-| `npm run db:studio`               | Prisma Studio                          |
-| `./scripts/render-diagrams.sh`    | Re-render the UML diagrams to SVG/PNG  |
+| Command                           | Purpose                                            |
+| --------------------------------- | -------------------------------------------------- |
+| `npm run dev`                     | Development server (Turbopack)                     |
+| `npm run build` / `npm start`     | Production build / production server               |
+| `npm run vercel-build`            | Vercel build: `prisma generate && next build`      |
+| `npm run lint`                    | ESLint (Next.js config)                            |
+| `npm run typecheck`               | `tsc --noEmit`                                     |
+| `npm run format:check`            | Prettier check                                     |
+| `npm test` / `npm run test:watch` | Vitest run / watch mode                            |
+| `npm run db:generate`             | Generate the Prisma client                         |
+| `npm run db:push`                 | Push the Prisma schema (uses `DIRECT_URL`)         |
+| `npm run db:seed`                 | Recreate demo data (destructive; production guard) |
+| `npm run db:studio`               | Prisma Studio                                      |
+| `./scripts/render-diagrams.sh`    | Re-render the UML diagrams to SVG/PNG              |
 
 ---
 
@@ -102,14 +114,14 @@ src/
       cart/ checkout/   cart and payment flow
       account/          overview, orders, profiles, notifications, settings
     admin/              role-protected admin panel (own shell)
-    api/                (none required; server actions handle mutations)
+    api/health/         GET /api/health — database connectivity probe
   actions/              server actions, grouped by domain
   components/           store, admin and UI primitives
   lib/                  domain logic: auth, cart, pricing, orders, wizard,
                         validation, reports, notifications, payment, formatting
 prisma/
-  schema.prisma         single source of truth for the data model
-  seed.ts               deterministic demo data
+  schema.prisma         single source of truth (PostgreSQL; DATABASE_URL + DIRECT_URL)
+  seed.ts               deterministic demo data (destructive; production guard)
 docs/
   architecture.md       components, request flow, security, operations
   design-review.md      SRS and UML review, corrections and traceability
@@ -137,19 +149,24 @@ See [`docs/architecture.md`](docs/architecture.md) for the full component view, 
 
 The Prisma schema is the authoritative model. Corrected diagrams (sources and exports) live in [`docs/diagrams/`](docs/diagrams):
 
-| Diagram                                        | Source                   | Preview                 |
-| ---------------------------------------------- | ------------------------ | ----------------------- |
-| Guest & customer use cases                     | `use-case-customer.puml` | `use-case-customer.png` |
-| Administrator use cases                        | `use-case-admin.puml`    | `use-case-admin.png`    |
-| Class diagram 1/2 — identity, catalog, wizard  | `class-diagram-1.puml`   | `class-diagram-1.png`   |
-| Class diagram 2/2 — commerce, content, reports | `class-diagram-2.puml`   | `class-diagram-2.png`   |
-| Entity–relationship diagram                    | `erd.mmd`                | `erd.png`               |
-| Order state machine                            | `order-state.puml`       | `order-state.png`       |
-| Payment state machine                          | `payment-state.puml`     | `payment-state.png`     |
-| Checkout / payment sequence                    | `checkout-sequence.puml` | `checkout-sequence.png` |
-| Application architecture                       | `architecture.puml`      | `architecture.png`      |
+| Diagram                                        | Source                         | Preview                       |
+| ---------------------------------------------- | ------------------------------ | ----------------------------- |
+| Guest & customer use cases                     | `use-case-customer.puml`       | `use-case-customer.png`       |
+| Administrator use cases                        | `use-case-admin.puml`          | `use-case-admin.png`          |
+| Class diagram 1/2 — identity, catalog, wizard  | `class-diagram-1.puml`         | `class-diagram-1.png`         |
+| Class diagram 2/2 — commerce, content, reports | `class-diagram-2.puml`         | `class-diagram-2.png`         |
+| Object diagram — runtime snapshot              | `object-diagram.puml`          | `object-diagram.png`          |
+| Component diagram — modules and interfaces     | `component-diagram.puml`       | `component-diagram.png`       |
+| Entity–relationship diagram                    | `erd.mmd`                      | `erd.png`                     |
+| Order state machine                            | `order-state.puml`             | `order-state.png`             |
+| Payment state machine                          | `payment-state.puml`           | `payment-state.png`           |
+| Checkout / payment sequence                    | `checkout-sequence.puml`       | `checkout-sequence.png`       |
+| Brew wizard & profile sequence                 | `wizard-sequence.puml`         | `wizard-sequence.png`         |
+| Activity — coffee wizard & profile             | `activity-coffee-wizard.puml`  | `activity-coffee-wizard.png`  |
+| Activity — order, checkout & fulfillment       | `activity-order-checkout.puml` | `activity-order-checkout.png` |
+| Application architecture                       | `architecture.puml`            | `architecture.png`            |
 
-Modeling corrections are explained in [`docs/design-review.md`](docs/design-review.md). The supplied original diagrams are kept at the repository root for comparison.
+Modeling corrections are explained in [`docs/design-review.md`](docs/design-review.md). The supplied original diagrams are kept at the repository root for comparison, and the draw.io PNG exports are preserved in `docs/diagrams/`.
 
 ---
 
@@ -173,10 +190,11 @@ A complete FR-by-FR traceability table is in [`docs/design-review.md`](docs/desi
 - Passwords: bcrypt, cost 12; never returned by any query.
 - HTTPS: session and cart cookies are `Secure` in production; deploy behind TLS. HSTS is added in production.
 - RBAC: server-side role + account-status checks on every protected page and action.
-- Card data: never persisted or logged; verified by searching the SQLite file and server log after test payments.
-- Page/wizard performance: server components and indexed queries; wizard resolution is an exact indexed lookup (well under 1 s locally).
+- Card data: never persisted or logged; verified by searching the database and server log after test payments.
+- Page/wizard performance: server components and indexed queries; wizard resolution is an exact indexed lookup (well under 1 s locally). Wizard requests avoid runtime ML or external calls.
+- Health check: `GET /api/health` runs `SELECT 1` against PostgreSQL and returns a minimal JSON status (no secrets or stack traces).
 - Responsiveness: mobile drawer navigation, fluid grids, 44 px touch targets.
-- Backups: `prisma/dev.db` can be copied with SQLite's backup API; see the production checklist below.
+- Backups: use Neon branch snapshots/point-in-time restore and `pg_dump`; see the deployment section below.
 - Accessibility: semantic landmarks, visible focus states, labelled controls, reduced-motion-friendly transitions.
 
 ---
@@ -184,13 +202,14 @@ A complete FR-by-FR traceability table is in [`docs/design-review.md`](docs/desi
 ## Testing and verification
 
 ```bash
+npm run format:check
 npm run lint
 npm run typecheck
 npm test
 npm run build
 ```
 
-All pass. The unit suite covers:
+All pass. CI runs the same checks (plus `npx prisma generate`) on every push and pull request targeting `main` using safe placeholder environment variables. The unit suite covers:
 
 - pricing, weights, shipping threshold, quantity clamping;
 - order transition whitelist, cancellation window, paid-payment guard;
@@ -202,24 +221,96 @@ Manual verification covered the full customer journey (register/login → add to
 
 ---
 
-## Production checklist
+## Deployment — Vercel Hobby + Neon PostgreSQL
 
-1. **Secrets & environment.** Set `AUTH_SECRET` to at least 32 random bytes, set `APP_URL` to the public HTTPS URL, and keep `.env` out of version control.
-2. **Database.** For PostgreSQL: change the Prisma datasource provider, restore the `DATABASE_URL`, run `prisma migrate deploy` (generate a migration first), then seed or import data. SQLite is suitable for the course demo, not a multi-instance deployment.
-3. **TLS.** Terminate HTTPS at a reverse proxy (Caddy, Nginx, or a platform load balancer). Cookies are `Secure` in production. The app also sends HSTS in production.
-4. **Backups.** Schedule a daily backup (SRS NFR-14). For SQLite use `sqlite3 prisma/dev.db ".backup 'backup.db'"` or copy the file during a quiet window; for PostgreSQL use `pg_dump`. Store encrypted off-site and test restores.
-5. **Payment provider.** Replace the sandbox adapter in `src/lib/payment.ts` with a real gateway client. Keep card data out of the app: use the provider's hosted fields/tokenization. The checkout action already treats the gateway as an external dependency.
-6. **Email.** `src/lib/mailer.ts` writes to the server console and optionally `.data/outbox` in development. Connect a transactional email provider before launch.
-7. **Rate limiting.** The current limiter is in-memory. Use Redis or a gateway limiter for multiple app instances.
-8. **Observability.** Ship application logs, monitor failed payment rates, and alert on 5xx responses. Never log request bodies containing card fields.
-9. **Dependencies.** `npm audit --omit=dev` reports four high-severity findings in Prisma CLI tooling (`deepmerge-ts`, `effect`). They are development/build-time only; the upstream fix is a breaking Prisma 7 upgrade, which is intentionally out of scope for this submission. Re-check before deploying.
+Recommended free production setup: **Vercel Hobby** hosts the Next.js app, and **Neon Free** provides PostgreSQL with pooled connections. Vercel Hobby is restricted to personal, non-commercial projects; a course/portfolio deployment qualifies. For commercial use, move to Vercel Pro or another host.
+
+### 1. Create the Neon database
+
+1. Sign in at [console.neon.tech](https://console.neon.tech) and create a project in a region close to your users.
+2. Keep the default `main` branch for production. Create a separate `dev` branch for local development.
+3. Copy two connection strings for each branch:
+   - **Pooled** (hostname contains `-pooler`): set as `DATABASE_URL` for the application.
+   - **Direct** (hostname has no `-pooler`): set as `DIRECT_URL` for Prisma CLI commands.
+
+### 2. Configure local development (Neon `dev` branch)
+
+```bash
+cp .env.example .env
+# DATABASE_URL=<dev branch pooled URL>
+# DIRECT_URL=<dev branch direct URL>
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+# AUTH_SECRET=<generated value>
+# APP_URL="http://localhost:3000"
+# PAYMENT_PROVIDER="sandbox"
+# CURRENCY="USD"
+# MAIL_OUTBOX="true"   # optional local .eml outbox; use "false" on Vercel
+
+npm install
+npm run db:push        # create tables on the Neon dev branch
+npm run db:seed        # load demo data on the dev branch
+npm run dev
+```
+
+### 3. Create the production schema and seed once (Neon `main` branch)
+
+Run these one-time commands from your machine against the empty Neon `main` branch, passing the **production** pooled and direct URLs:
+
+```bash
+DATABASE_URL="<main pooled URL>" DIRECT_URL="<main direct URL>" npm run db:push
+
+# The seed deletes every row in every table. The guard below is deliberate:
+# never add db:seed to build, postinstall, or vercel-build.
+DATABASE_URL="<main pooled URL>" DIRECT_URL="<main direct URL>" \
+  NODE_ENV=production ALLOW_DESTRUCTIVE_SEED=true npm run db:seed
+```
+
+The seed exits with an error when `NODE_ENV=production` unless `ALLOW_DESTRUCTIVE_SEED=true` is set. Do **not** store `ALLOW_DESTRUCTIVE_SEED` in Vercel environment variables and never run the seed from a build or install hook. The repository currently uses `prisma db push` because there is no migrations directory yet; when you adopt migrations, create them locally with `npm run db:migrate` and apply them to production with `npx prisma migrate deploy`.
+
+### 4. Deploy on Vercel
+
+1. Sign in to [Vercel](https://vercel.com) with GitHub and choose **Add New → Project**, then import `YoussefAshraf711/Coffee_Hub`. Select the **Hobby** plan.
+2. Use the Next.js framework preset. Set the Build Command to `npm run vercel-build` (`prisma generate && next build`) if it is not detected automatically, keep Install Command as `npm ci`, and select Node.js **22.x** in Project Settings.
+3. Add these Environment Variables in **Project Settings → Environment Variables**:
+   - `DATABASE_URL` — Neon `main` branch **pooled** URL (Production scope).
+   - `DIRECT_URL` — Neon `main` branch **direct** URL (Production scope).
+   - `AUTH_SECRET` — a fresh 32+ character secret; do not reuse the local value.
+   - `APP_URL` — `https://<project>.vercel.app` (or your custom domain); update it if Vercel assigns a different production URL.
+   - `PAYMENT_PROVIDER` — `sandbox`.
+   - `CURRENCY` — `USD`.
+   - `MAIL_OUTBOX` — `false`.
+   - For **Preview/Development** scopes, use the Neon `dev` branch URLs (keep production data out of previews).
+4. Click **Deploy**. Every subsequent push to `main` deploys production; pull requests receive preview URLs. Never commit `.env` or add a SQLite/database file to Git.
+5. Optional: add a custom domain in Vercel and update `APP_URL` to it.
+
+### 5. Verify the deployment
+
+1. Open `https://<project>.vercel.app/api/health` — it must return HTTP 200 and `{"ok":true,"db":"up"}`. If PostgreSQL is unreachable it returns HTTP 503 with `{"ok":false,"db":"down"}` and no error details.
+2. Visit `/`, `/products`, `/coffee-hub`, `/wizard`, and `/login`; sign in with a seeded demo account.
+3. Complete a sandbox checkout with `4242 4242 4242 4242`; confirm the order appears in `/account/orders` and that the order/payment totals are correct.
+4. Sign in as admin (`admin@coffeehub.test`), open `/admin/reports`, generate a report, and download `/admin/reports/<id>/pdf`. Confirm HTTP 200, `Content-Type: application/pdf`, a valid PDF, and the footer/metadata.
+5. Check that production responses include `Strict-Transport-Security` and that the session cookie is `Secure`, `HttpOnly`, and `SameSite=Lax`.
+6. If `/api/health` reports `db: "down"`, compare the Vercel `DATABASE_URL` (must be the pooled URL) and `DIRECT_URL`, confirm the Neon branch is active, and redeploy after changing env vars.
+
+---
+
+## Operational checklist
+
+1. **Secrets & environment.** Keep `.env`, `.env.local`, and `ALLOW_DESTRUCTIVE_SEED` out of Git and Vercel. Rotate `AUTH_SECRET` if it leaks; use a different secret per environment.
+2. **TLS.** Vercel terminates HTTPS automatically. Cookies are `Secure` in production, and the app sends HSTS in production.
+3. **Backups.** Before a demo or submission, take a Neon manual snapshot and/or `pg_dump` the production branch. Neon Free includes a 6-hour restore window and one manual snapshot; true daily automated backups (SRS NFR-14) need a scheduled export or a paid Neon plan. Store backups encrypted off-site and test a restore.
+4. **Payment provider.** Replace the sandbox adapter in `src/lib/payment.ts` with a real gateway client. Keep card data out of the app using hosted fields/tokenization; the checkout action already treats the gateway as an external dependency.
+5. **Email.** `src/lib/mailer.ts` writes to the server console and optionally `.data/outbox` in development. On Vercel set `MAIL_OUTBOX=false`; connect a transactional email provider before launch.
+6. **Rate limiting.** The current limiter is in-memory and per process; use Redis (for example Upstash) or a gateway limiter for multi-instance production.
+7. **Observability.** Ship application logs, monitor `/api/health`, alert on elevated 5xx responses and payment failures, and never log request bodies containing card fields.
+8. **Dependencies.** `npm audit --omit=dev` reports four high-severity findings in Prisma CLI tooling (`deepmerge-ts`, `effect`). They are development/build-time only; the fix requires a breaking Prisma 7 upgrade, which is intentionally out of scope for this submission. Re-check before deploying.
 
 ---
 
 ## Known limitations / roadmap
 
 - The payment gateway is a deterministic sandbox, not a live processor.
-- SQLite is used for zero-setup local development; PostgreSQL is the intended production database.
+- PostgreSQL on Neon is used for both development and production; local SQLite is no longer supported by the Prisma schema.
 - Email is console/outbox only; a real SMTP/provider integration is documented as a deployment step.
 - The interface is English-only, per SRS §1.3. The data model and copy are ready for i18n in a later version.
 - Saved profiles reorder a product, not a full custom blend; recipe notes are stored on the profile.

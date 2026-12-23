@@ -10,12 +10,12 @@ This document explains how the implemented system is put together, why the main 
 
 Coffee Hub is a server-rendered web application with four external concerns:
 
-| Concern         | Implementation                                                          |
-| --------------- | ----------------------------------------------------------------------- |
-| Browser         | Modern responsive browser; React hydrates only interactive islands      |
-| Payment gateway | `chargeCard()` abstraction with a deterministic sandbox adapter         |
-| Email           | Console/outbox transport in development; replaceable provider interface |
-| Database        | SQLite file for development; PostgreSQL for production                  |
+| Concern         | Implementation                                                                          |
+| --------------- | --------------------------------------------------------------------------------------- |
+| Browser         | Modern responsive browser; React hydrates only interactive islands                      |
+| Payment gateway | `chargeCard()` abstraction with a deterministic sandbox adapter                         |
+| Email           | Console/outbox transport in development; replaceable provider interface                 |
+| Database        | Neon PostgreSQL (pooled `DATABASE_URL` for the app; direct `DIRECT_URL` for Prisma CLI) |
 
 Constraints carried from the SRS:
 
@@ -159,8 +159,8 @@ Because the lookup is a single indexed row, the result is effectively instantane
 
 ## 9. Data layer and portability
 
-- `prisma/schema.prisma` is the single source of truth.
-- Development uses SQLite (`file:./dev.db`); the schema avoids SQLite-only types and is designed to move to PostgreSQL.
+- `prisma/schema.prisma` is the single source of truth and targets PostgreSQL (Neon serverless Postgres).
+- `DATABASE_URL` is the pooled connection used by the app at runtime; `DIRECT_URL` is the direct connection used by Prisma CLI commands (`db push`, migrations). Local development uses a Neon `dev` branch; Vercel Production uses the `main` branch.
 - Money is stored as integer cents (`pricePer250gCents`, `subtotalCents`, `shippingCents`, `totalCents`, `lineTotalCents`, `amountCents`).
 - Indexes cover foreign keys, order status/date, product availability/roast and user-scoped lists.
 - Reference actions use `onDelete: Restrict` where history must survive and `Cascade` where child rows are owned (cart items, order items, events).
@@ -207,24 +207,26 @@ Deployment must add TLS. Cookies are marked `Secure` in production, and HSTS is 
 
 ### Environment
 
-| Variable           | Purpose                                           |
-| ------------------ | ------------------------------------------------- |
-| `DATABASE_URL`     | Prisma connection string                          |
-| `AUTH_SECRET`      | JWT signing secret (32+ random bytes)             |
-| `APP_URL`          | Public URL used in emails/reset links             |
-| `PAYMENT_PROVIDER` | `sandbox` by default                              |
-| `CURRENCY`         | ISO currency, default `USD`                       |
-| `MAIL_OUTBOX`      | `true` to write `.eml` files under `.data/outbox` |
+| Variable           | Purpose                                                   |
+| ------------------ | --------------------------------------------------------- |
+| `DATABASE_URL`     | Neon pooled PostgreSQL connection string used by the app  |
+| `DIRECT_URL`       | Neon direct connection string used by Prisma CLI commands |
+| `AUTH_SECRET`      | JWT signing secret (32+ random bytes)                     |
+| `APP_URL`          | Public URL used in emails/reset links                     |
+| `PAYMENT_PROVIDER` | `sandbox` by default                                      |
+| `CURRENCY`         | ISO currency, default `USD`                               |
+| `MAIL_OUTBOX`      | `true` to write `.eml` files under `.data/outbox` (local) |
+
+Health endpoint: `GET /api/health` runs `SELECT 1` against PostgreSQL and returns `{ ok: true, db: "up" }` (200) or `{ ok: false, db: "down" }` (503) without exposing secrets or stack traces.
 
 ### Backup (NFR-14)
 
-- **SQLite:** `sqlite3 prisma/dev.db ".backup 'backup-$(date +%F).db'"` (or copy the file while the app is quiet). Keep the file and its permissions protected.
-- **PostgreSQL:** `pg_dump --format=custom ...`, encrypt, copy off-site, and test a restore monthly.
-- Retain at least 30 daily backups. The application does not schedule backups itself; use cron/systemd timers or the hosting platform.
+- **Neon:** use a manual branch snapshot before demos/submission and `pg_dump` for an off-site export. Neon Free includes a 6-hour restore window and one manual snapshot; schedule regular exports if the project requires daily backups.
+- Retain and encrypt backups off-site, test a restore before relying on it, and remember the application does not schedule backups itself.
 
 ### Email
 
-`src/lib/mailer.ts` logs messages and optionally writes `.eml` files to `.data/outbox` for local inspection. Replace its transport with a provider (SES, Postmark, Resend, SMTP) before launch. Order notifications are also persisted in the `Notification` table, so customers see them in-app even if email fails.
+`src/lib/mailer.ts` logs messages and optionally writes `.eml` files to `.data/outbox` for local inspection. Set `MAIL_OUTBOX=false` on Vercel, where the filesystem is ephemeral. Replace its transport with a provider (SES, Postmark, Resend, SMTP) before launch. Order notifications are also persisted in the `Notification` table, so customers see them in-app even if email fails.
 
 ### Payment
 
@@ -232,8 +234,8 @@ Deployment must add TLS. Cookies are marked `Secure` in production, and HSTS is 
 
 ### Scaling notes
 
-- The in-memory rate limiter is per process; use Redis for multi-instance deployments.
-- SQLite does not support multiple writers well; use PostgreSQL for production.
+- The in-memory rate limiter is per process; use Redis for multi-instance/serverless deployments.
+- The application is stateless apart from PostgreSQL; Vercel runs it in the Node.js runtime and Neon handles connection pooling via the `-pooler` hostname.
 - Reports are synchronous; move to a background job if ranges or datasets grow.
 - Add structured request logging that explicitly excludes card fields and passwords.
 
